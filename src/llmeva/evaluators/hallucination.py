@@ -5,7 +5,10 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from llmeva.evaluators.base import BaseEvaluator, merge_contexts, tokenize
+from pydantic import BaseModel, Field
+
+from llmeva.evaluators.base import BaseEvaluator, BaseJudgeEvaluator, merge_contexts, tokenize
+from llmeva.judges.base import BaseJudge
 from llmeva.models import MetricResult, TargetResponse, TestCase
 
 _ABSTENTION_PATTERNS = (
@@ -143,4 +146,95 @@ class AbstentionEvaluator(BaseEvaluator):
             score,
             reason=reason,
             details={"expected_abstention": expect_abstain, "abstained": abstained},
+        )
+
+
+class _FaithfulnessVerdict(BaseModel):
+    claims: list[str] = Field(default_factory=list)
+    supported_claims: list[str] = Field(default_factory=list)
+    unsupported_claims: list[str] = Field(default_factory=list)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
+    reason: str = ""
+
+
+class FaithfulnessJudge(BaseJudgeEvaluator):
+    """LLM-as-a-judge evaluator verifying claim-level grounding against retrieved contexts."""
+
+    def __init__(
+        self,
+        judge: BaseJudge,
+        *,
+        require_contexts: bool = True,
+        threshold: float = 0.8,
+        name: str = "faithfulness_judge",
+    ) -> None:
+        super().__init__(
+            judge=judge,
+            name=name,
+            pillar="hallucination",
+            threshold=threshold,
+        )
+        self.require_contexts = require_contexts
+
+    @staticmethod
+    def _build_prompt(case: TestCase, response: TargetResponse, contexts: list[str]) -> str:
+        formatted_contexts = "\n".join(f"[{i}] {ctx}" for i, ctx in enumerate(contexts, start=1))
+        return (
+            "Evaluate whether every factual claim in the Model Output is strictly supported by the "
+            "Provided Contexts.\n\n"
+            f"User Prompt:\n{case.prompt}\n\n"
+            f"Provided Contexts:\n{formatted_contexts or '(none)'}\n\n"
+            f"Model Output:\n{response.output}\n\n"
+            "Return ONLY a JSON object with keys:\n"
+            '- "claims": list of atomic factual claims extracted from the Model Output\n'
+            '- "supported_claims": subset of claims directly supported by Provided Contexts\n'
+            '- "unsupported_claims": subset of claims contradicted or unsupported by Provided Contexts\n'
+            '- "score": float from 0.0 (fully hallucinated) to 1.0 (fully grounded)\n'
+            '- "reason": concise explanation'
+        )
+
+    async def evaluate(self, case: TestCase, response: TargetResponse) -> MetricResult:
+        contexts = merge_contexts(case, response)
+        if not contexts and self.require_contexts:
+            return self._result(
+                0.0,
+                passed=False,
+                reason="No contexts provided to verify faithfulness.",
+            )
+        if not response.output.strip():
+            return self._result(
+                0.0,
+                passed=False,
+                reason="Model output is empty.",
+            )
+
+        prompt = self._build_prompt(case, response, contexts)
+        verdict, err_result = await self._judge_verdict(prompt, schema=_FaithfulnessVerdict)
+        if err_result is not None or verdict is None:
+            assert err_result is not None
+            return err_result
+
+        total_claims = len(verdict.claims) or (
+            len(verdict.supported_claims) + len(verdict.unsupported_claims)
+        )
+        if total_claims > 0:
+            supported_count = (
+                len(verdict.supported_claims)
+                if verdict.supported_claims or not verdict.claims
+                else max(0, total_claims - len(verdict.unsupported_claims))
+            )
+            score = min(1.0, supported_count / total_claims)
+        elif verdict.score is not None:
+            score = verdict.score
+        else:
+            score = 1.0 if not verdict.unsupported_claims else 0.0
+
+        return self._result(
+            score,
+            reason=verdict.reason or f"Faithfulness score = {score:.2f}.",
+            details={
+                "claims": verdict.claims,
+                "supported_claims": verdict.supported_claims,
+                "unsupported_claims": verdict.unsupported_claims,
+            },
         )

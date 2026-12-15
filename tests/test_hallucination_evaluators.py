@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from llmeva import (
     AbstentionEvaluator,
+    CallableJudge,
     ContextOverlapEvaluator,
+    FaithfulnessJudge,
     TargetResponse,
     TestCase,
 )
@@ -89,3 +93,72 @@ def test_abstention_evaluator_auto_must_abstain_and_must_answer() -> None:
         metadata={"unanswerable": True},
     )
     assert asyncio.run(ev.evaluate(unanswerable_with_ctx, abstained_resp)).passed is True
+
+
+def test_faithfulness_judge_claim_ratio_and_retries() -> None:
+    calls = 0
+
+    def mock_judge(prompt: str) -> str:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return "not valid json"
+        if "Mars" in prompt:
+            return (
+                '{"claims": ["LLMeva was built in 2026.", "LLMeva runs on Mars."], '
+                '"supported_claims": ["LLMeva was built in 2026."], '
+                '"unsupported_claims": ["LLMeva runs on Mars."], '
+                '"reason": "Mars claim is unsupported."}'
+            )
+        return (
+            '{"claims": ["LLMeva evaluates local models."], '
+            '"supported_claims": ["LLMeva evaluates local models."], '
+            '"unsupported_claims": [], '
+            '"reason": "Fully grounded."}'
+        )
+
+    ev = FaithfulnessJudge(CallableJudge(mock_judge, max_retries=1), threshold=0.8)
+    case = TestCase(
+        id="fj1",
+        prompt="What is LLMeva?",
+        contexts=["LLMeva was built in 2026 and evaluates local models."],
+    )
+
+    partial = asyncio.run(
+        ev.evaluate(case, TargetResponse(output="LLMeva was built in 2026 and runs on Mars."))
+    )
+    assert calls == 2
+    assert partial.score == pytest.approx(0.5)
+    assert partial.passed is False
+    assert partial.details["unsupported_claims"] == ["LLMeva runs on Mars."]
+
+    grounded = asyncio.run(
+        ev.evaluate(case, TargetResponse(output="LLMeva evaluates local models."))
+    )
+    assert grounded.score == 1.0
+    assert grounded.passed is True
+
+
+def test_faithfulness_judge_missing_context_empty_output_and_judge_error() -> None:
+    bad_judge = CallableJudge(lambda p: "broken", max_retries=0)
+    ev = FaithfulnessJudge(bad_judge)
+
+    no_ctx = asyncio.run(
+        ev.evaluate(TestCase(id="fj2", prompt="Q"), TargetResponse(output="Answer"))
+    )
+    assert no_ctx.passed is False
+    assert "No contexts" in no_ctx.reason
+
+    empty_out = asyncio.run(
+        ev.evaluate(TestCase(id="fj3", prompt="Q", contexts=["Ctx"]), TargetResponse(output="   "))
+    )
+    assert empty_out.passed is False
+
+    err_res = asyncio.run(
+        ev.evaluate(
+            TestCase(id="fj4", prompt="Q", contexts=["Ctx"]),
+            TargetResponse(output="Answer"),
+        )
+    )
+    assert err_res.passed is False
+    assert err_res.error is not None

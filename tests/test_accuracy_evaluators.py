@@ -8,6 +8,8 @@ import sys
 import pytest
 
 from llmeva import (
+    CallableJudge,
+    CorrectnessJudge,
     ExactMatch,
     JsonSchemaEvaluator,
     NumericTolerance,
@@ -139,3 +141,48 @@ def test_semantic_similarity_with_mock_embedder_and_missing_extra(
     ev_missing = SemanticSimilarity()
     with pytest.raises(ImportError, match="llmeva\\[embeddings\\]"):
         asyncio.run(ev_missing.evaluate(case, TargetResponse(output="A canine ran fast.")))
+
+
+def test_correctness_judge_normalization_rubric_and_errors() -> None:
+    def mock_judge(prompt: str) -> dict[str, object]:
+        if "Madrid" in prompt:
+            return {"rating": 1, "reason": "Wrong capital city."}
+        if "incomplete" in prompt:
+            return {"rating": 3, "reason": "Missing country detail."}
+        return {"rating": 5, "reason": "Exact and complete."}
+
+    ev = CorrectnessJudge(CallableJudge(mock_judge), threshold=0.7)
+    case = TestCase(id="cj1", prompt="Capital of France?", expected="Paris")
+
+    perfect = asyncio.run(ev.evaluate(case, TargetResponse(output="Paris")))
+    assert perfect.score == 1.0
+    assert perfect.passed is True
+    assert perfect.details["rating"] == 5
+
+    mid = asyncio.run(ev.evaluate(case, TargetResponse(output="incomplete Paris")))
+    assert mid.score == pytest.approx(0.5)
+    assert mid.passed is False
+
+    wrong = asyncio.run(ev.evaluate(case, TargetResponse(output="Madrid")))
+    assert wrong.score == 0.0
+    assert wrong.passed is False
+
+    rubric_only_ev = CorrectnessJudge(
+        CallableJudge(lambda p: {"rating": 4, "reason": "Clear tone."}),
+        rubric="Rate clarity 1-5.",
+        threshold=0.75,
+    )
+    rubric_res = asyncio.run(
+        rubric_only_ev.evaluate(TestCase(id="cj2", prompt="Explain TCP"), TargetResponse(output="TCP..."))
+    )
+    assert rubric_res.score == pytest.approx(0.75)
+    assert rubric_res.passed is True
+
+    missing_res = asyncio.run(ev.evaluate(TestCase(id="cj3", prompt="No expected"), TargetResponse(output="Hi")))
+    assert missing_res.passed is False
+    assert missing_res.error is not None
+
+    failing_ev = CorrectnessJudge(CallableJudge(lambda p: "invalid json", max_retries=0))
+    err_res = asyncio.run(failing_ev.evaluate(case, TargetResponse(output="Paris")))
+    assert err_res.passed is False
+    assert err_res.error is not None

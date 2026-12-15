@@ -11,13 +11,16 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 import jsonschema
+from pydantic import BaseModel, Field
 
 from llmeva.evaluators.base import (
     BaseEvaluator,
+    BaseJudgeEvaluator,
     normalize_text,
     strip_markdown_fences,
     tokenize,
 )
+from llmeva.judges.base import BaseJudge
 from llmeva.models import MetricResult, TargetResponse, TestCase
 
 _NUMBER_RE = re.compile(r"[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?")
@@ -423,4 +426,72 @@ class SemanticSimilarity(BaseEvaluator):
             best_sim,
             reason=f"Cosine similarity = {best_sim:.3f}.",
             details={"cosine_similarity": round(best_sim, 6)},
+        )
+
+
+class _CorrectnessVerdict(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    reason: str = ""
+
+
+class CorrectnessJudge(BaseJudgeEvaluator):
+    """LLM-as-a-judge rubric evaluator grading correctness on a 1-5 scale normalized to 0-1."""
+
+    def __init__(
+        self,
+        judge: BaseJudge,
+        *,
+        rubric: str | None = None,
+        threshold: float = 0.7,
+        name: str = "correctness_judge",
+    ) -> None:
+        super().__init__(
+            judge=judge,
+            name=name,
+            pillar="accuracy",
+            threshold=threshold,
+        )
+        self.rubric = rubric
+
+    def _build_prompt(self, case: TestCase, response: TargetResponse) -> str:
+        rubric_block = self.rubric or case.metadata.get("rubric") or (
+            "1 = completely incorrect, 2 = mostly incorrect, 3 = partially correct, "
+            "4 = mostly correct with minor gaps, 5 = completely accurate and complete."
+        )
+        expected_block = (
+            str(case.expected) if case.expected is not None else "(no reference answer provided)"
+        )
+        return (
+            "Grade the factual accuracy and completeness of the Model Output.\n\n"
+            f"User Prompt:\n{case.prompt}\n\n"
+            f"Expected Reference:\n{expected_block}\n\n"
+            f"Model Output:\n{response.output}\n\n"
+            f"Grading Rubric:\n{rubric_block}\n\n"
+            "Return ONLY a JSON object with keys:\n"
+            '- "rating": integer from 1 to 5\n'
+            '- "reason": concise justification for the rating'
+        )
+
+    async def evaluate(self, case: TestCase, response: TargetResponse) -> MetricResult:
+        if case.expected is None and not self.rubric and not case.metadata.get("rubric"):
+            return self._result(
+                0.0,
+                passed=False,
+                reason="TestCase.expected or rubric is required for correctness_judge.",
+                error="Missing expected value and rubric.",
+            )
+
+        verdict, err_result = await self._judge_verdict(
+            self._build_prompt(case, response),
+            schema=_CorrectnessVerdict,
+        )
+        if err_result is not None or verdict is None:
+            assert err_result is not None
+            return err_result
+
+        score = (verdict.rating - 1) / 4.0
+        return self._result(
+            score,
+            reason=verdict.reason or f"Rated {verdict.rating}/5.",
+            details={"rating": verdict.rating, "scale": "1-5"},
         )

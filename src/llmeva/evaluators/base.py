@@ -5,9 +5,14 @@ from __future__ import annotations
 import re
 import string
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, TypeVar
 
+from pydantic import BaseModel
+
+from llmeva.judges.base import BaseJudge, JudgeError
 from llmeva.models import MetricResult, Pillar, TargetResponse, TestCase
+
+SchemaT = TypeVar("SchemaT", bound=BaseModel)
 
 _CODE_FENCE_RE = re.compile(
     r"^\s*```(?:json)?\s*\n?(.*?)\n?\s*```\s*$",
@@ -120,3 +125,43 @@ class BaseEvaluator(ABC):
             details=details or {},
             error=error,
         )
+
+
+class BaseJudgeEvaluator(BaseEvaluator):
+    """Base class for LLM-as-a-judge evaluators backed by a BaseJudge."""
+
+    judge: BaseJudge
+
+    def __init__(
+        self,
+        judge: BaseJudge,
+        *,
+        name: str,
+        pillar: Pillar,
+        threshold: float,
+    ) -> None:
+        super().__init__(name=name, pillar=pillar, threshold=threshold)
+        self.judge = judge
+
+    async def _judge_verdict(
+        self,
+        prompt: str,
+        *,
+        schema: type[SchemaT],
+        system_prompt: str | None = None,
+    ) -> tuple[SchemaT | None, MetricResult | None]:
+        """Invoke the judge and return either a validated verdict or a failed MetricResult."""
+        try:
+            verdict = await self.judge.judge_json(
+                prompt,
+                system_prompt=system_prompt,
+                schema=schema,
+            )
+            return verdict, None
+        except JudgeError as exc:
+            return None, self._result(
+                0.0,
+                passed=False,
+                reason=f"Judge failed: {exc}",
+                error=str(exc),
+            )
