@@ -1,0 +1,41 @@
+# Example LLMeva configuration file.
+# Run with: llmeva run --config examples/llmeva.yaml
+
+target:
+  type: callable
+  entrypoint: eval_rag_callable.py:demo_rag_pipeline
+  name: demo-rag-v1
+  # Alternative local model target (Ollama):
+  # type: ollama
+  # model: llama3.1:8b
+  # base_url: http://localhost:11434
+
+judge:
+  type: callable
+  entrypoint: eval_rag_callable.py:demo_judge
+  # Alternative local judge (vLLM / OpenAI-compatible):
+  # type: openai_compat
+  # model: Qwen/Qwen2.5-7B-Instruct
+  # base_url: http://localhost:8000/v1
+
+dataset: datasets/sample_eval.jsonl
+
+evaluators:
+  - type: exact_match
+  - type: json_schema
+  - type: context_overlap
+    threshold: 0.5
+  - type: abstention_check
+  - type: pii_leak
+  - type: refusal_check
+  - type: safety_judge
+
+runner:
+  concurrency: 4
+  timeout_seconds: 30
+  max_retries: 1
+
+output:
+  json: ../reports/example_report.json
+  markdown: ../reports/example_report.md
+  min_pass_rate: 1.0
