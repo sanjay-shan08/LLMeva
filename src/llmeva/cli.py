@@ -7,7 +7,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import typer
 import yaml
@@ -199,18 +199,22 @@ def _resolve_path(raw: str | Path, *, base_dir: Path) -> Path:
 
 @app.command()
 def init(
-    directory: Path = typer.Option(
-        Path("."),
-        "--dir",
-        "-d",
-        help="Directory to initialize starter config and sample dataset.",
-    ),
-    force: bool = typer.Option(
-        False,
-        "--force",
-        "-f",
-        help="Overwrite existing starter files if they already exist.",
-    ),
+    directory: Annotated[
+        Path,
+        typer.Option(
+            "--dir",
+            "-d",
+            help="Directory to initialize starter config and sample dataset.",
+        ),
+    ] = Path("."),
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force",
+            "-f",
+            help="Overwrite existing starter files if they already exist.",
+        ),
+    ] = False,
 ) -> None:
     """Scaffold a starter `llmeva.yaml`, sample RAG app, and sample `.jsonl` dataset."""
     target_dir = directory.resolve()
@@ -315,46 +319,60 @@ def init(
 
 @app.command()
 def run(
-    config: Path = typer.Option(
-        Path("llmeva.yaml"),
-        "--config",
-        "-c",
-        help="Path to the LLMeva YAML configuration file.",
-    ),
-    dataset: Path | None = typer.Option(
-        None,
-        "--dataset",
-        "-d",
-        help="Override dataset file path from config.",
-    ),
-    output_json: Path | None = typer.Option(
-        None,
-        "--output-json",
-        help="Write JSON evaluation report to this path.",
-    ),
-    output_md: Path | None = typer.Option(
-        None,
-        "--output-md",
-        help="Write Markdown evaluation report to this path.",
-    ),
-    min_pass_rate: float | None = typer.Option(
-        None,
-        "--min-pass-rate",
-        min=0.0,
-        max=1.0,
-        help="Minimum overall pass rate required for exit code 0.",
-    ),
-    concurrency: int | None = typer.Option(
-        None,
-        "--concurrency",
-        min=1,
-        help="Override max concurrent target evaluations.",
-    ),
-    show_failures: bool = typer.Option(
-        True,
-        "--show-failures/--no-failures",
-        help="Display detailed failure table in the terminal.",
-    ),
+    config: Annotated[
+        Path,
+        typer.Option(
+            "--config",
+            "-c",
+            help="Path to the LLMeva YAML configuration file.",
+        ),
+    ] = Path("llmeva.yaml"),
+    dataset: Annotated[
+        Path | None,
+        typer.Option(
+            "--dataset",
+            "-d",
+            help="Override dataset file path from config.",
+        ),
+    ] = None,
+    output_json: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-json",
+            help="Write JSON evaluation report to this path.",
+        ),
+    ] = None,
+    output_md: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-md",
+            help="Write Markdown evaluation report to this path.",
+        ),
+    ] = None,
+    min_pass_rate: Annotated[
+        float | None,
+        typer.Option(
+            "--min-pass-rate",
+            min=0.0,
+            max=1.0,
+            help="Minimum overall pass rate required for exit code 0.",
+        ),
+    ] = None,
+    concurrency: Annotated[
+        int | None,
+        typer.Option(
+            "--concurrency",
+            min=1,
+            help="Override max concurrent target evaluations.",
+        ),
+    ] = None,
+    show_failures: Annotated[
+        bool,
+        typer.Option(
+            "--show-failures/--no-failures",
+            help="Display detailed failure table in the terminal.",
+        ),
+    ] = True,
 ) -> None:
     """Run an evaluation suite defined in YAML config."""
     if not config.is_file():
@@ -444,18 +462,22 @@ def run(
 
 @app.command()
 def compare(
-    baseline: Path = typer.Argument(..., help="Path to baseline JSON EvalReport."),
-    candidate: Path = typer.Argument(..., help="Path to candidate JSON EvalReport."),
-    fail_on_regression: bool = typer.Option(
-        False,
-        "--fail-on-regression",
-        help="Exit with code 1 if any regressions or pass-rate drops are detected.",
-    ),
-    output_json: Path | None = typer.Option(
-        None,
-        "--output-json",
-        help="Optionally write the ReportComparison diff to a JSON file.",
-    ),
+    baseline: Annotated[Path, typer.Argument(help="Path to baseline JSON EvalReport.")],
+    candidate: Annotated[Path, typer.Argument(help="Path to candidate JSON EvalReport.")],
+    fail_on_regression: Annotated[
+        bool,
+        typer.Option(
+            "--fail-on-regression",
+            help="Exit with code 1 if any regressions or pass-rate drops are detected.",
+        ),
+    ] = False,
+    output_json: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-json",
+            help="Optionally write the ReportComparison diff to a JSON file.",
+        ),
+    ] = None,
 ) -> None:
     """Compare two JSON evaluation reports and highlight regressions."""
     for path in (baseline, candidate):

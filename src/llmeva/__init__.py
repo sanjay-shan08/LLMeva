@@ -11,8 +11,8 @@ from llmeva.evaluators import (
     FaithfulnessJudge,
     JsonSchemaEvaluator,
     NumericTolerance,
-    PIILeakEvaluator,
     PatternSafetyEvaluator,
+    PIILeakEvaluator,
     RefusalEvaluator,
     RegexMatch,
     SafetyJudge,
@@ -54,11 +54,10 @@ from llmeva.targets import (
 __version__ = "0.1.0"
 
 __all__ = [
-    "__version__",
     "AbstentionEvaluator",
     "BaseEvaluator",
-    "BaseJudgeEvaluator",
     "BaseJudge",
+    "BaseJudgeEvaluator",
     "BaseTarget",
     "CallableJudge",
     "CallableTarget",
@@ -99,6 +98,7 @@ __all__ = [
     "TestCase",
     "TokenF1",
     "TokenUsage",
+    "__version__",
     "compare_reports",
     "evaluate",
     "evaluate_async",

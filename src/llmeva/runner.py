@@ -167,7 +167,7 @@ class EvalRunner:
                 last_error = f"Target timed out after {self.timeout_seconds}s."
             except TargetError as exc:
                 last_error = str(exc)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 — isolate unexpected target failures per case
                 last_error = f"Unexpected target error ({type(exc).__name__}): {exc}"
 
             if attempt < self.max_retries and self.retry_delay_seconds > 0:
@@ -188,7 +188,7 @@ class EvalRunner:
     ) -> MetricResult:
         try:
             return await evaluator.evaluate(case, response)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — isolate unexpected evaluator failures per metric
             return MetricResult(
                 evaluator=evaluator.name,
                 pillar=evaluator.pillar,
