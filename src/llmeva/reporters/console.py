@@ -6,6 +6,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from llmeva.calibration import CalibrationReport
 from llmeva.models import EvalReport, PillarSummary
 from llmeva.reporters.json_report import MetricDelta, ReportComparison
 
@@ -158,3 +159,52 @@ class ConsoleReporter:
             for item in comparison.improvements:
                 imp_table.add_row(item.case_id, item.prompt[:60])
             self.console.print(imp_table)
+
+    def render_calibration(
+        self,
+        report: CalibrationReport,
+        *,
+        show_disagreements: bool = True,
+    ) -> None:
+        agree_color = (
+            "green"
+            if report.agreement_rate >= 0.8
+            else ("yellow" if report.agreement_rate >= 0.6 else "red")
+        )
+        pearson_str = f"{report.pearson_r:.3f}" if report.pearson_r is not None else "N/A"
+        judge_info = f"   [bold]Judge:[/bold] {report.judge_name}" if report.judge_name else ""
+        header = (
+            f"[bold]Evaluator:[/bold] {report.evaluator} ({report.pillar}){judge_info}\n"
+            f"[bold]Samples:[/bold] {report.total_samples}   "
+            f"[bold]Threshold:[/bold] {report.threshold:.2f}\n"
+            f"[bold]Agreement:[/bold] [{agree_color}]{_pct(report.agreement_rate)}[/{agree_color}]   "
+            f"[bold]F1:[/bold] {report.f1:.3f} (P={report.precision:.3f}, R={report.recall:.3f})   "
+            f"[bold]Cohen's κ:[/bold] {report.cohens_kappa:.3f}\n"
+            f"[bold]Score Error:[/bold] MAE {report.mae:.3f} | RMSE {report.rmse:.3f} | "
+            f"Pearson r {pearson_str}"
+        )
+        self.console.print(Panel(header, title="LLMeva Judge Calibration", border_style="cyan"))
+
+        cm_table = Table(title="Confusion Matrix (vs. Human Labels)", header_style="bold cyan")
+        cm_table.add_column("TP", justify="right")
+        cm_table.add_column("FP", justify="right")
+        cm_table.add_column("TN", justify="right")
+        cm_table.add_column("FN", justify="right")
+        cm_table.add_row(str(report.tp), str(report.fp), str(report.tn), str(report.fn))
+        self.console.print(cm_table)
+
+        disagreements = [r for r in report.results if not r.agreed]
+        if show_disagreements and disagreements:
+            dis_table = Table(
+                title=f"Disagreements ({len(disagreements)})",
+                header_style="bold yellow",
+            )
+            dis_table.add_column("Sample ID")
+            dis_table.add_column("Human", justify="right")
+            dis_table.add_column("Predicted", justify="right")
+            dis_table.add_column("Reason")
+            for item in disagreements:
+                h_lbl = f"{'PASS' if item.human_passed else 'FAIL'} ({item.human_score:.2f})"
+                p_lbl = f"{'PASS' if item.predicted_passed else 'FAIL'} ({item.predicted_score:.2f})"
+                dis_table.add_row(item.sample_id, h_lbl, p_lbl, item.reason[:80])
+            self.console.print(dis_table)

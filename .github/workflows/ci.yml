@@ -36,4 +36,5 @@ jobs:
         run: |
           python examples/eval_rag_callable.py
           llmeva --help
-          llmeva run --config examples/llmeva.yaml --output-json /tmp/llmeva_ci_report.json --output-md /tmp/llmeva_ci_report.md
+          llmeva run --config examples/llmeva.yaml --output-json /tmp/llmeva_ci_report.json --output-md /tmp/llmeva_ci_report.md --output-html /tmp/llmeva_ci_report.html
+          llmeva calibrate --dataset examples/datasets/calibration_golden.jsonl --evaluator substring_match --tag accuracy --min-agreement 0.75 --min-f1 0.6

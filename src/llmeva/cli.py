@@ -15,6 +15,7 @@ import typer
 import yaml
 from rich.console import Console
 
+from llmeva.calibration import calibrate_evaluator
 from llmeva.datasets import DatasetLoadError, load_dataset
 from llmeva.evaluators import (
     AbstentionEvaluator,
@@ -597,6 +598,146 @@ def compare(
 
     if fail_on_regression and comparison.has_regressions:
         typer.secho("Regressions detected between baseline and candidate.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def calibrate(
+    dataset: Annotated[
+        Path,
+        typer.Option(
+            "--dataset",
+            "-d",
+            help="Path to human-labeled golden calibration dataset (.jsonl/.json/.yaml).",
+        ),
+    ],
+    evaluator: Annotated[
+        str,
+        typer.Option(
+            "--evaluator",
+            "-e",
+            help="Evaluator name to calibrate (e.g., correctness_judge, faithfulness_judge, safety_judge).",
+        ),
+    ],
+    config: Annotated[
+        Path | None,
+        typer.Option(
+            "--config",
+            "-c",
+            help="Optional LLMeva YAML config providing 'judge' and evaluator options.",
+        ),
+    ] = None,
+    concurrency: Annotated[
+        int,
+        typer.Option(
+            "--concurrency",
+            min=1,
+            help="Max concurrent judge/evaluator calls during calibration.",
+        ),
+    ] = 4,
+    tag: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--tag",
+            "-t",
+            help="Only calibrate on samples matching any given tag (repeatable).",
+        ),
+    ] = None,
+    min_agreement: Annotated[
+        float,
+        typer.Option(
+            "--min-agreement",
+            min=0.0,
+            max=1.0,
+            help="Minimum pass/fail agreement rate required for exit code 0.",
+        ),
+    ] = 0.0,
+    min_f1: Annotated[
+        float,
+        typer.Option(
+            "--min-f1",
+            min=0.0,
+            max=1.0,
+            help="Minimum F1 score required for exit code 0.",
+        ),
+    ] = 0.0,
+    output_json: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-json",
+            help="Write CalibrationReport JSON to this path.",
+        ),
+    ] = None,
+) -> None:
+    """Calibrate an evaluator or LLM judge against a human-labeled golden dataset."""
+    judge: BaseJudge | None = None
+    selected_evaluator: BaseEvaluator | None = None
+
+    if config is not None:
+        if not config.is_file():
+            typer.secho(f"Config file not found: {config}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1)
+        try:
+            raw_cfg = yaml.safe_load(config.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError as exc:
+            typer.secho(f"Invalid YAML in {config}: {exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1) from exc
+        if not isinstance(raw_cfg, dict):
+            typer.secho("Config root must be a YAML mapping.", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1)
+        try:
+            raw_cfg = _expand_env_vars(raw_cfg)
+        except typer.BadParameter as exc:
+            typer.secho(str(exc), fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1) from exc
+
+        base_dir = config.resolve().parent
+        judge = _build_judge(raw_cfg.get("judge"), base_dir=base_dir)
+        cfg_evaluators = raw_cfg.get("evaluators") or []
+        if isinstance(cfg_evaluators, list) and cfg_evaluators:
+            built = _build_evaluators(cfg_evaluators, judge)
+            for ev in built:
+                if ev.name == evaluator:
+                    selected_evaluator = ev
+                    break
+
+    if selected_evaluator is None:
+        selected_evaluator = _build_evaluators([evaluator], judge)[0]
+
+    try:
+        cal_report = calibrate_evaluator(
+            selected_evaluator,
+            dataset,
+            concurrency=concurrency,
+            tags=tag,
+        )
+    except DatasetLoadError as exc:
+        typer.secho(f"Failed to load calibration dataset: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    if cal_report.total_samples == 0:
+        typer.secho(
+            "No calibration samples matched the provided dataset/filters.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    console = Console()
+    ConsoleReporter(console=console).render_calibration(cal_report)
+
+    if output_json is not None:
+        output_json.parent.mkdir(parents=True, exist_ok=True)
+        output_json.write_text(cal_report.model_dump_json(indent=2), encoding="utf-8")
+        console.print(f"[dim]Saved calibration JSON:[/dim] {output_json}")
+
+    if cal_report.agreement_rate < min_agreement or cal_report.f1 < min_f1:
+        typer.secho(
+            f"Calibration gate failed: agreement={cal_report.agreement_rate * 100:.1f}% "
+            f"(min {min_agreement * 100:.1f}%), F1={cal_report.f1:.3f} (min {min_f1:.3f}).",
+            fg=typer.colors.RED,
+            err=True,
+        )
         raise typer.Exit(code=1)
 
 

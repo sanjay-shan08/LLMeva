@@ -77,11 +77,12 @@
 
 ## 5. Current Project Status
 
-- **Stage**: Core framework (Phases 1–6) implemented, tested, and verified end-to-end.
+- **Stage**: Full framework implemented with CLI/config hardening, interactive HTML reporting, 30-case benchmark suite, and judge calibration.
 - **Completed**:
   - Core Pydantic v2 schemas (`models.py`) and JSONL/JSON/YAML dataset loader (`datasets/loader.py`).
   - Target adapters (`CallableTarget`, `OllamaTarget`, `OpenAICompatibleTarget`, `HuggingFaceTarget`) and judge adapters (`BaseJudge`, `TargetJudge`, `CallableJudge`).
   - Deterministic and LLM-as-a-judge evaluators across Hallucination, Accuracy, and Safety.
-  - Concurrent `EvalRunner`, public `evaluate()` / `evaluate_async()` SDK, and Console/JSON/Markdown reporters + `compare_reports()`.
-  - Typer CLI (`llmeva init`, `llmeva run`, `llmeva compare`), starter `examples/`, unit/CLI test suite (`tests/`), and GitHub Actions CI workflow.
-- **Next**: CLI/config hardening (`${ENV_VAR}` expansion, `--tag` filtering), interactive HTML/web reporting, and expanded multi-domain benchmark suites.
+  - Concurrent `EvalRunner`, case filtering (`filter_cases`), token-usage aggregation, public `evaluate()` / `evaluate_async()` SDK, and Console/JSON/Markdown/HTML reporters + `compare_reports()`.
+  - Judge calibration engine (`calibration.py`: agreement, F1, Cohen's kappa, MAE, RMSE, Pearson r) and `llmeva calibrate` CLI.
+  - Typer CLI (`llmeva init`, `llmeva run` with `${ENV_VAR}` expansion & `--tag`/`--id`, `llmeva compare`, `llmeva calibrate`), `examples/`, `docs/` HTML showcase, `tests/`, and GitHub Actions CI.
+- **Next**: Optional PyPI release automation (`v*` tag workflow) and live hosted-API or multi-model Ollama benchmark runs.

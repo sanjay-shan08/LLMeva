@@ -1,5 +1,13 @@
 """LLMeva: Lightweight LLM evaluation framework for hallucination, accuracy, and safety."""
 
+from llmeva.calibration import (
+    CalibrationCaseResult,
+    CalibrationReport,
+    CalibrationSample,
+    calibrate_evaluator,
+    calibrate_evaluator_async,
+    load_calibration_dataset,
+)
 from llmeva.datasets import DatasetLoadError, load_dataset
 from llmeva.evaluators import (
     AbstentionEvaluator,
@@ -60,6 +68,9 @@ __all__ = [
     "BaseJudge",
     "BaseJudgeEvaluator",
     "BaseTarget",
+    "CalibrationCaseResult",
+    "CalibrationReport",
+    "CalibrationSample",
     "CallableJudge",
     "CallableTarget",
     "CaseResult",
@@ -101,9 +112,12 @@ __all__ = [
     "TokenF1",
     "TokenUsage",
     "__version__",
+    "calibrate_evaluator",
+    "calibrate_evaluator_async",
     "compare_reports",
     "evaluate",
     "evaluate_async",
     "filter_cases",
+    "load_calibration_dataset",
     "load_dataset",
 ]
