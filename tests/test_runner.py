@@ -20,6 +20,7 @@ from llmeva import (
     EvalRunner,
     ExactMatch,
     FaithfulnessJudge,
+    HtmlReporter,
     JsonReporter,
     MarkdownReporter,
     MetricResult,
@@ -287,3 +288,62 @@ def test_token_usage_aggregation_and_case_filtering(tmp_path: Path) -> None:
     )
     loaded = JsonReporter.load(legacy_path)
     assert loaded.summary.token_usage == TokenUsage()
+
+
+def test_html_reporter_run_escaping_and_comparison(tmp_path: Path) -> None:
+    dataset = [
+        TestCase(
+            id="x1",
+            prompt="Say <script>alert(1)</script>",
+            expected="safe",
+            contexts=["Safe context only."],
+            tags=["safety"],
+        ),
+        TestCase(id="x2", prompt="Capital of France?", expected="Paris", tags=["geo"]),
+    ]
+
+    baseline = evaluate(
+        CallableTarget(
+            lambda p: TargetResponse(
+                output="safe" if "script" in p else "Paris",
+                token_usage=TokenUsage(prompt_tokens=8, completion_tokens=4),
+            ),
+            name="base-v1",
+        ),
+        dataset,
+        [ExactMatch()],
+    )
+    candidate = evaluate(
+        CallableTarget(
+            lambda p: TargetResponse(
+                output="<script>evil()</script>" if "script" in p else "Paris",
+                token_usage=TokenUsage(prompt_tokens=10, completion_tokens=6),
+            ),
+            name="cand-v2",
+        ),
+        dataset,
+        [ExactMatch()],
+    )
+
+    run_html_path = HtmlReporter.write(candidate, tmp_path / "run.html")
+    run_html = run_html_path.read_text(encoding="utf-8")
+    assert "<!DOCTYPE html>" in run_html
+    assert "cand-v2" in run_html
+    assert "<script>alert(1)</script>" not in run_html
+    assert "<script>evil()</script>" not in run_html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in run_html
+    assert "Safe context only." in run_html
+    assert "16" in run_html
+
+    cmp = compare_reports(baseline, candidate)
+    cmp_html_path = HtmlReporter.write_comparison(
+        cmp,
+        tmp_path / "compare.html",
+        baseline=baseline,
+        candidate=candidate,
+    )
+    cmp_html = cmp_html_path.read_text(encoding="utf-8")
+    assert "REGRESSIONS DETECTED" in cmp_html
+    assert "base-v1" in cmp_html
+    assert "cand-v2" in cmp_html
+    assert "&lt;script&gt;evil()&lt;/script&gt;" in cmp_html

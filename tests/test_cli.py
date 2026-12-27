@@ -48,6 +48,7 @@ def test_cli_run_examples_config_and_min_pass_rate_gate(tmp_path: Path) -> None:
     example_cfg = Path(__file__).resolve().parents[1] / "examples" / "llmeva.yaml"
     json_out = tmp_path / "ex.json"
     md_out = tmp_path / "ex.md"
+    html_out = tmp_path / "ex.html"
 
     res = runner.invoke(
         app,
@@ -59,11 +60,15 @@ def test_cli_run_examples_config_and_min_pass_rate_gate(tmp_path: Path) -> None:
             str(json_out),
             "--output-md",
             str(md_out),
+            "--output-html",
+            str(html_out),
         ],
     )
     assert res.exit_code == 0
     assert json_out.is_file()
     assert md_out.is_file()
+    assert html_out.is_file()
+    assert "LLMeva" in html_out.read_text(encoding="utf-8")
 
     # Failing dataset + min_pass_rate=1.0 should exit with code 1
     bad_dataset = tmp_path / "bad.jsonl"
@@ -109,14 +114,25 @@ def test_cli_compare_and_fail_on_regression(tmp_path: Path) -> None:
     base_path = JsonReporter.write(baseline, tmp_path / "base.json")
     cand_path = JsonReporter.write(candidate, tmp_path / "cand.json")
     diff_path = tmp_path / "diff.json"
+    diff_html = tmp_path / "diff.html"
 
     ok_cmp = runner.invoke(
         app,
-        ["compare", str(base_path), str(cand_path), "--output-json", str(diff_path)],
+        [
+            "compare",
+            str(base_path),
+            str(cand_path),
+            "--output-json",
+            str(diff_path),
+            "--output-html",
+            str(diff_html),
+        ],
     )
     assert ok_cmp.exit_code == 0
     assert "LLMeva Comparison" in ok_cmp.stdout
     assert diff_path.is_file()
+    assert diff_html.is_file()
+    assert "REGRESSIONS DETECTED" in diff_html.read_text(encoding="utf-8")
 
     reg_cmp = runner.invoke(
         app,

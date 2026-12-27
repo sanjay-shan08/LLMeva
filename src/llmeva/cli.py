@@ -35,7 +35,13 @@ from llmeva.evaluators import (
     TokenF1,
 )
 from llmeva.judges import BaseJudge, CallableJudge, TargetJudge
-from llmeva.reporters import ConsoleReporter, JsonReporter, MarkdownReporter, compare_reports
+from llmeva.reporters import (
+    ConsoleReporter,
+    HtmlReporter,
+    JsonReporter,
+    MarkdownReporter,
+    compare_reports,
+)
 from llmeva.runner import evaluate, filter_cases
 from llmeva.targets import (
     BaseTarget,
@@ -377,6 +383,13 @@ def run(
             help="Write Markdown evaluation report to this path.",
         ),
     ] = None,
+    output_html: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-html",
+            help="Write interactive HTML evaluation report to this path.",
+        ),
+    ] = None,
     min_pass_rate: Annotated[
         float | None,
         typer.Option(
@@ -500,6 +513,11 @@ def run(
         if output_cfg.get("markdown")
         else None
     )
+    html_dest = output_html or (
+        _resolve_path(output_cfg["html"], base_dir=base_dir)
+        if output_cfg.get("html")
+        else None
+    )
 
     if json_dest is not None:
         written_json = JsonReporter.write(report, json_dest)
@@ -507,6 +525,9 @@ def run(
     if md_dest is not None:
         written_md = MarkdownReporter.write(report, md_dest)
         console.print(f"[dim]Saved Markdown report:[/dim] {written_md}")
+    if html_dest is not None:
+        written_html = HtmlReporter.write(report, html_dest)
+        console.print(f"[dim]Saved HTML report:[/dim] {written_html}")
 
     threshold = (
         min_pass_rate
@@ -541,6 +562,13 @@ def compare(
             help="Optionally write the ReportComparison diff to a JSON file.",
         ),
     ] = None,
+    output_html: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-html",
+            help="Optionally write an interactive HTML comparison report.",
+        ),
+    ] = None,
 ) -> None:
     """Compare two JSON evaluation reports and highlight regressions."""
     for path in (baseline, candidate):
@@ -548,7 +576,9 @@ def compare(
             typer.secho(f"Report file not found: {path}", fg=typer.colors.RED, err=True)
             raise typer.Exit(code=1)
 
-    comparison = compare_reports(baseline, candidate)
+    base_report = JsonReporter.load(baseline)
+    cand_report = JsonReporter.load(candidate)
+    comparison = compare_reports(base_report, cand_report)
     console = Console()
     ConsoleReporter(console=console).render_comparison(comparison)
 
@@ -556,6 +586,14 @@ def compare(
         output_json.parent.mkdir(parents=True, exist_ok=True)
         output_json.write_text(comparison.model_dump_json(indent=2), encoding="utf-8")
         console.print(f"[dim]Saved comparison JSON:[/dim] {output_json}")
+    if output_html is not None:
+        written_html = HtmlReporter.write_comparison(
+            comparison,
+            output_html,
+            baseline=base_report,
+            candidate=cand_report,
+        )
+        console.print(f"[dim]Saved comparison HTML:[/dim] {written_html}")
 
     if fail_on_regression and comparison.has_regressions:
         typer.secho("Regressions detected between baseline and candidate.", fg=typer.colors.RED, err=True)

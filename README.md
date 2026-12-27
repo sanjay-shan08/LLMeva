@@ -8,7 +8,7 @@
 - **Three Evaluation Pillars:** Hallucination & Groundedness, Accuracy & Correctness, and Safety & Guardrails.
 - **Hybrid Evaluation:** Combine fast, zero-cost deterministic checks with structured LLM-as-a-judge rubrics.
 - **Local-First & Target-Agnostic:** Evaluate Python callables, RAG pipelines, **Ollama**, **vLLM / LM Studio / llama.cpp** (OpenAI-compatible APIs), or in-process **Hugging Face** models with no mandatory external API keys.
-- **CI-Ready Reporting:** Render Rich terminal tables, export JSON/Markdown reports, gate builds with `--min-pass-rate`, and detect per-case regressions with `llmeva compare`.
+- **CI-Ready Reporting:** Render Rich terminal tables, export JSON/Markdown reports, generate self-contained interactive HTML dashboards (`--output-html`), gate builds with `--min-pass-rate`, and detect per-case regressions with `llmeva compare`.
 
 ---
 
@@ -107,13 +107,14 @@ runner:
 output:
   json: reports/latest.json
   markdown: reports/latest.md
+  html: reports/latest.html
   min_pass_rate: 0.8
 ```
 
 ### 3. Compare two runs for regressions
 
 ```bash
-llmeva compare reports/baseline.json reports/candidate.json --fail-on-regression
+llmeva compare reports/baseline.json reports/candidate.json --fail-on-regression --output-html reports/diff.html
 ```
 
 Exits with code `1` if `--min-pass-rate` is missed on `llmeva run` or regressions are found with `--fail-on-regression` on `llmeva compare`.

@@ -35,6 +35,7 @@ from llmeva.models import (
 from llmeva.reporters import (
     CaseTransition,
     ConsoleReporter,
+    HtmlReporter,
     JsonReporter,
     MarkdownReporter,
     MetricDelta,
@@ -72,6 +73,7 @@ __all__ = [
     "EvalSummary",
     "ExactMatch",
     "FaithfulnessJudge",
+    "HtmlReporter",
     "HuggingFaceTarget",
     "JsonReporter",
     "JsonSchemaEvaluator",
