@@ -216,13 +216,24 @@ def main() -> None:
     console.render_comparison(comparison)
 
     docs_dir = ROOT / "docs"
+    nav = {
+        "Comparison Diff": "index.html",
+        "30-Case Explorer": "run.html",
+    }
     HtmlReporter.write_comparison(
         comparison,
         docs_dir / "index.html",
         baseline=baseline_report,
         candidate=candidate_report,
+        nav_links=nav,
+        current_nav="Comparison Diff",
     )
-    HtmlReporter.write(candidate_report, docs_dir / "run.html")
+    HtmlReporter.write(
+        candidate_report,
+        docs_dir / "run.html",
+        nav_links=nav,
+        current_nav="30-Case Explorer",
+    )
     JsonReporter.write(baseline_report, ROOT / "reports" / "benchmark_baseline.json")
     JsonReporter.write(candidate_report, ROOT / "reports" / "benchmark_candidate.json")
 

@@ -325,10 +325,21 @@ def test_html_reporter_run_escaping_and_comparison(tmp_path: Path) -> None:
         [ExactMatch()],
     )
 
-    run_html_path = HtmlReporter.write(candidate, tmp_path / "run.html")
+    run_html_path = HtmlReporter.write(
+        candidate,
+        tmp_path / "run.html",
+        nav_links={"Compare": "index.html", "Run": "run.html"},
+        current_nav="Run",
+    )
     run_html = run_html_path.read_text(encoding="utf-8")
     assert "<!DOCTYPE html>" in run_html
     assert "cand-v2" in run_html
+    assert "#6b1d2f" in run_html
+    assert "#f4ede2" in run_html
+    assert 'id="eval-filter"' in run_html
+    assert 'id="case-sort"' in run_html
+    assert 'data-bar-kind="pillar"' in run_html
+    assert 'class="nav-link active"' in run_html
     assert "<script>alert(1)</script>" not in run_html
     assert "<script>evil()</script>" not in run_html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in run_html
@@ -341,9 +352,14 @@ def test_html_reporter_run_escaping_and_comparison(tmp_path: Path) -> None:
         tmp_path / "compare.html",
         baseline=baseline,
         candidate=candidate,
+        nav_links={"Compare": "index.html", "Run": "run.html"},
+        current_nav="Compare",
     )
     cmp_html = cmp_html_path.read_text(encoding="utf-8")
     assert "REGRESSIONS DETECTED" in cmp_html
     assert "base-v1" in cmp_html
     assert "cand-v2" in cmp_html
+    assert 'id="diff-search"' in cmp_html
+    assert 'id="only-changed"' in cmp_html
+    assert "Pillar Pass-Rate Comparison" in cmp_html
     assert "&lt;script&gt;evil()&lt;/script&gt;" in cmp_html
