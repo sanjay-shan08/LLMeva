@@ -2,7 +2,6 @@
 
 [![CI](https://github.com/sanjay-shan08/LLMeva/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjay-shan08/LLMeva/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 **LLMeva** is a lightweight, local-first Python evaluation framework (**SDK + CLI**) for testing whether LLMs, RAG pipelines, and agents **hallucinate**, answer **accurately**, and operate **safely**.
 
@@ -196,12 +195,6 @@ python -m pytest -v
 - [examples/](examples/) — Sample YAML configuration, JSONL dataset, and runnable Python SDK script
 - [src/llmeva/](src/llmeva/) — Core package source
 - [tests/](tests/) — Unit and CLI integration test suite
-
----
-
-## License
-
-Licensed under the [MIT License](LICENSE).
 
 <div align="center">
   <sub><i>Crafted by <a href="https://www.linkedin.com/in/sanjay-shan">Sanjay Shan</a></i></sub>

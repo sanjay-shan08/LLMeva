@@ -7,8 +7,6 @@ name = "llmeva"
 version = "0.1.0"
 description = "Lightweight Python LLM evaluation framework for hallucination, accuracy, and safety."
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
 authors = [{ name = "Sanjay Shan" }]
 requires-python = ">=3.10"
 keywords = ["llm", "evaluation", "rag", "hallucination", "safety", "guardrails", "ollama"]

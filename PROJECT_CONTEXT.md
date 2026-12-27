@@ -83,5 +83,5 @@
   - Target adapters (`CallableTarget`, `OllamaTarget`, `OpenAICompatibleTarget`, `HuggingFaceTarget`) and judge adapters (`BaseJudge`, `TargetJudge`, `CallableJudge`).
   - Deterministic and LLM-as-a-judge evaluators across Hallucination, Accuracy, and Safety.
   - Concurrent `EvalRunner`, public `evaluate()` / `evaluate_async()` SDK, and Console/JSON/Markdown reporters + `compare_reports()`.
-  - Typer CLI (`llmeva init`, `llmeva run`, `llmeva compare`), starter `examples/`, unit/CLI test suite (`tests/`), MIT `LICENSE`, and GitHub Actions CI workflow.
+  - Typer CLI (`llmeva init`, `llmeva run`, `llmeva compare`), starter `examples/`, unit/CLI test suite (`tests/`), and GitHub Actions CI workflow.
 - **Next**: CLI/config hardening (`${ENV_VAR}` expansion, `--tag` filtering), interactive HTML/web reporting, and expanded multi-domain benchmark suites.

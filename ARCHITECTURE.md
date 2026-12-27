@@ -141,7 +141,6 @@ LLMeva/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml
-├── LICENSE
 ├── PROJECT_CONTEXT.md
 ├── ARCHITECTURE.md
 ├── README.md
