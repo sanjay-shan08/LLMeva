@@ -85,6 +85,12 @@ class ConsoleReporter:
             f"[bold]Latency (ms):[/bold] mean {s.mean_latency_ms:.1f} | "
             f"p50 {s.latency_p50_ms:.1f} | p95 {s.latency_p95_ms:.1f}"
         )
+        if s.token_usage.total_tokens > 0:
+            tu = s.token_usage
+            header += (
+                f"\n[bold]Tokens:[/bold] {tu.total_tokens:,} total "
+                f"({tu.prompt_tokens:,} prompt / {tu.completion_tokens:,} completion)"
+            )
         self.console.print(Panel(header, title="LLMeva Summary", border_style="cyan"))
 
         if s.by_pillar:

@@ -113,6 +113,7 @@ class EvalSummary(BaseModel):
     mean_latency_ms: float = Field(default=0.0, ge=0.0)
     latency_p50_ms: float = Field(default=0.0, ge=0.0)
     latency_p95_ms: float = Field(default=0.0, ge=0.0)
+    token_usage: TokenUsage = Field(default_factory=TokenUsage)
 
 
 class EvalReport(BaseModel):

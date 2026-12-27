@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from llmeva import CallableTarget, ExactMatch, JsonReporter, TestCase, evaluate
@@ -143,3 +144,65 @@ def test_cli_error_cases(tmp_path: Path) -> None:
 
     judge_err = runner.invoke(app, ["run", "--config", str(bad_cfg)])
     assert judge_err.exit_code != 0
+
+
+def test_cli_env_var_expansion_and_tag_id_filters(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "app.py").write_text(
+        "def answer(prompt: str) -> str:\n"
+        "    return 'Paris' if 'France' in prompt else 'Tokyo'\n",
+        encoding="utf-8",
+    )
+    dataset_file = tmp_path / "data.jsonl"
+    dataset_file.write_text(
+        "\n".join(
+            [
+                json.dumps({"id": "c1", "prompt": "Capital of France?", "expected": "Paris", "tags": ["geo"]}),
+                json.dumps({"id": "c2", "prompt": "Capital of Japan?", "expected": "Tokyo", "tags": ["asia"]}),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    cfg_path = tmp_path / "llmeva.yaml"
+    cfg_path.write_text(
+        "target:\n"
+        "  type: callable\n"
+        "  entrypoint: app.py:answer\n"
+        "  name: ${TARGET_NAME:-default-bot}\n"
+        "dataset: data.jsonl\n"
+        "evaluators:\n"
+        "  - type: exact_match\n"
+        "output:\n"
+        "  json: ${REPORT_OUT}\n",
+        encoding="utf-8",
+    )
+
+    # Missing required ${REPORT_OUT} fails with exit code 1
+    missing_env = runner.invoke(app, ["run", "--config", str(cfg_path)])
+    assert missing_env.exit_code == 1
+    assert "REPORT_OUT" in missing_env.output
+
+    # Set required var, leave TARGET_NAME unset so :-default-bot fallback applies, and filter --tag
+    out_json = tmp_path / "filtered.json"
+    monkeypatch.setenv("REPORT_OUT", str(out_json))
+    ok_res = runner.invoke(app, ["run", "--config", str(cfg_path), "--tag", "geo"])
+    assert ok_res.exit_code == 0
+    report_data = json.loads(out_json.read_text(encoding="utf-8"))
+    assert report_data["target_name"] == "default-bot"
+    assert report_data["summary"]["total_cases"] == 1
+    assert report_data["results"][0]["case"]["id"] == "c1"
+
+    # Filter by --id
+    id_res = runner.invoke(app, ["run", "--config", str(cfg_path), "--id", "c2"])
+    assert id_res.exit_code == 0
+    id_data = json.loads(out_json.read_text(encoding="utf-8"))
+    assert id_data["results"][0]["case"]["id"] == "c2"
+
+    # Non-matching filter fails cleanly without crashing
+    empty_res = runner.invoke(app, ["run", "--config", str(cfg_path), "--tag", "nope"])
+    assert empty_res.exit_code == 1
+    assert "No test cases matched" in empty_res.output

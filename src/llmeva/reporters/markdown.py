@@ -24,8 +24,14 @@ class MarkdownReporter:
             f"- **Created:** {report.created_at.isoformat()}",
             f"- **Pass Rate:** **{s.pass_rate * 100:.1f}%** ({s.passed_cases}/{s.total_cases} cases)",
             f"- **Latency (ms):** mean `{s.mean_latency_ms:.1f}` | p50 `{s.latency_p50_ms:.1f}` | p95 `{s.latency_p95_ms:.1f}`",
-            "",
         ]
+        if s.token_usage.total_tokens > 0:
+            tu = s.token_usage
+            lines.append(
+                f"- **Tokens:** `{tu.total_tokens:,}` total "
+                f"(`{tu.prompt_tokens:,}` prompt / `{tu.completion_tokens:,}` completion)"
+            )
+        lines.append("")
 
         if s.by_pillar:
             lines.extend(

@@ -21,6 +21,7 @@ from llmeva.models import (
     PillarSummary,
     TargetResponse,
     TestCase,
+    TokenUsage,
 )
 from llmeva.targets.base import BaseTarget, TargetError
 
@@ -103,6 +104,16 @@ def build_summary(results: list[CaseResult]) -> EvalSummary:
     latencies = sorted(r.response.latency_ms for r in results)
     mean_latency = round(sum(latencies) / len(latencies), 3)
 
+    prompt_tokens = 0
+    completion_tokens = 0
+    total_tokens = 0
+    for case_res in results:
+        usage = case_res.response.token_usage
+        if usage is not None:
+            prompt_tokens += usage.prompt_tokens
+            completion_tokens += usage.completion_tokens
+            total_tokens += usage.total_tokens
+
     return EvalSummary(
         total_cases=total_cases,
         passed_cases=passed_cases,
@@ -114,7 +125,29 @@ def build_summary(results: list[CaseResult]) -> EvalSummary:
         mean_latency_ms=mean_latency,
         latency_p50_ms=_percentile(latencies, 50.0),
         latency_p95_ms=_percentile(latencies, 95.0),
+        token_usage=TokenUsage(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+        ),
     )
+
+
+def filter_cases(
+    cases: Sequence[TestCase],
+    *,
+    tags: Sequence[str] | None = None,
+    case_ids: Sequence[str] | None = None,
+) -> list[TestCase]:
+    """Filter test cases by optional tag and/or case ID allowlists."""
+    filtered = list(cases)
+    if case_ids:
+        id_set = set(case_ids)
+        filtered = [case for case in filtered if case.id in id_set]
+    if tags:
+        tag_set = set(tags)
+        filtered = [case for case in filtered if any(t in tag_set for t in case.tags)]
+    return filtered
 
 
 class EvalRunner:
@@ -271,10 +304,12 @@ class EvalRunner:
         dataset: str | Path | Sequence[TestCase | dict[str, Any]],
         evaluators: Sequence[BaseEvaluator],
         *,
+        tags: Sequence[str] | None = None,
+        case_ids: Sequence[str] | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> EvalReport:
         """Run all evaluators against the dataset and target and return an EvalReport."""
-        cases = load_dataset(dataset)
+        cases = filter_cases(load_dataset(dataset), tags=tags, case_ids=case_ids)
         if not evaluators:
             raise ValueError("At least one evaluator must be provided.")
 
@@ -307,6 +342,8 @@ async def evaluate_async(
     timeout_seconds: float | None = 60.0,
     max_retries: int = 1,
     retry_delay_seconds: float = 0.25,
+    tags: Sequence[str] | None = None,
+    case_ids: Sequence[str] | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> EvalReport:
     """Async convenience entry point for running an evaluation suite."""
@@ -316,7 +353,14 @@ async def evaluate_async(
         max_retries=max_retries,
         retry_delay_seconds=retry_delay_seconds,
     )
-    return await runner.run(target, dataset, evaluators, metadata=metadata)
+    return await runner.run(
+        target,
+        dataset,
+        evaluators,
+        tags=tags,
+        case_ids=case_ids,
+        metadata=metadata,
+    )
 
 
 def evaluate(
@@ -328,6 +372,8 @@ def evaluate(
     timeout_seconds: float | None = 60.0,
     max_retries: int = 1,
     retry_delay_seconds: float = 0.25,
+    tags: Sequence[str] | None = None,
+    case_ids: Sequence[str] | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> EvalReport:
     """Synchronous convenience entry point for running an evaluation suite."""
@@ -343,6 +389,8 @@ def evaluate(
                 timeout_seconds=timeout_seconds,
                 max_retries=max_retries,
                 retry_delay_seconds=retry_delay_seconds,
+                tags=tags,
+                case_ids=case_ids,
                 metadata=metadata,
             )
         )

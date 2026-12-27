@@ -65,11 +65,15 @@ llmeva init
 
 # Or run the bundled RAG example directly
 llmeva run --config examples/llmeva.yaml
+
+# Filter a run to specific tags or case IDs
+llmeva run --config examples/llmeva.yaml --tag safety --tag rag
+llmeva run --config examples/llmeva.yaml --id acc-1 --id saf-2
 ```
 
 ### 2. Configure `llmeva.yaml`
 
-Datasets support `.jsonl` / `.ndjson`, `.json`, and `.yaml` / `.yml`.
+Datasets support `.jsonl` / `.ndjson`, `.json`, and `.yaml` / `.yml`, and config values support `${ENV_VAR}` and `${ENV_VAR:-default}` expansion (e.g., `api_key: ${OPENAI_API_KEY}`).
 
 ```yaml
 target:

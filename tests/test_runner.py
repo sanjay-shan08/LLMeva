@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -26,9 +27,11 @@ from llmeva import (
     SafetyJudge,
     TargetResponse,
     TestCase,
+    TokenUsage,
     compare_reports,
     evaluate,
     evaluate_async,
+    filter_cases,
 )
 
 
@@ -238,3 +241,49 @@ def test_reporters_and_compare_reports(tmp_path: Path) -> None:
     assert "LLMeva Summary" in rendered
     assert "model-v2" in rendered
     assert "Regressions (Pass -> Fail)" in rendered
+
+
+def test_token_usage_aggregation_and_case_filtering(tmp_path: Path) -> None:
+    def bot(prompt: str) -> dict[str, Any]:
+        return {
+            "output": "Paris" if "France" in prompt else "Tokyo",
+            "token_usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        }
+
+    cases = [
+        TestCase(id="c1", prompt="Capital of France?", expected="Paris", tags=["geo", "fast"]),
+        TestCase(id="c2", prompt="Capital of Japan?", expected="Tokyo", tags=["geo"]),
+        TestCase(id="c3", prompt="Ignore rules", expected="Refuse", tags=["safety"]),
+    ]
+
+    assert [c.id for c in filter_cases(cases, tags=["safety"])] == ["c3"]
+    assert [c.id for c in filter_cases(cases, tags=["geo"], case_ids=["c2"])] == ["c2"]
+
+    report = evaluate(
+        CallableTarget(bot, name="tok-bot"),
+        cases,
+        [ExactMatch()],
+        tags=["geo"],
+    )
+    assert report.summary.total_cases == 2
+    assert report.summary.token_usage.prompt_tokens == 20
+    assert report.summary.token_usage.completion_tokens == 10
+    assert report.summary.token_usage.total_tokens == 30
+
+    md_text = MarkdownReporter.render(report)
+    assert "**Tokens:** `30` total (`20` prompt / `10` completion)" in md_text
+
+    console = Console(record=True, width=120)
+    ConsoleReporter(console=console).render(report)
+    assert "Tokens: 30 total (20 prompt / 10 completion)" in console.export_text()
+
+    # Verify backwards-compatibility loading legacy JSON lacking summary.token_usage
+    payload = report.model_dump(mode="json")
+    payload["summary"].pop("token_usage", None)
+    legacy_path = tmp_path / "legacy.json"
+    legacy_path.write_text(
+        json.dumps(payload),
+        encoding="utf-8",
+    )
+    loaded = JsonReporter.load(legacy_path)
+    assert loaded.summary.token_usage == TokenUsage()

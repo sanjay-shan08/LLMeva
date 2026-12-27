@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import json
+import os
+import re
 import sys
 from pathlib import Path
 from typing import Annotated, Any
@@ -13,6 +15,7 @@ import typer
 import yaml
 from rich.console import Console
 
+from llmeva.datasets import DatasetLoadError, load_dataset
 from llmeva.evaluators import (
     AbstentionEvaluator,
     BaseEvaluator,
@@ -33,7 +36,7 @@ from llmeva.evaluators import (
 )
 from llmeva.judges import BaseJudge, CallableJudge, TargetJudge
 from llmeva.reporters import ConsoleReporter, JsonReporter, MarkdownReporter, compare_reports
-from llmeva.runner import evaluate
+from llmeva.runner import evaluate, filter_cases
 from llmeva.targets import (
     BaseTarget,
     CallableTarget,
@@ -68,6 +71,31 @@ _JUDGE_EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "correctness_judge": CorrectnessJudge,
     "safety_judge": SafetyJudge,
 }
+
+_ENV_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-(.*?))?\}")
+
+
+def _expand_env_vars(value: Any) -> Any:
+    """Recursively expand `${VAR}` and `${VAR:-default}` placeholders in YAML values."""
+    if isinstance(value, str):
+        def _replace(match: re.Match[str]) -> str:
+            var_name = match.group(1)
+            default = match.group(2)
+            env_val = os.environ.get(var_name)
+            if env_val is not None and (env_val != "" or default is None):
+                return env_val
+            if default is not None:
+                return default
+            raise typer.BadParameter(
+                f"Environment variable {var_name!r} referenced in config is not set."
+            )
+
+        return _ENV_VAR_RE.sub(_replace, value)
+    if isinstance(value, list):
+        return [_expand_env_vars(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _expand_env_vars(v) for k, v in value.items()}
+    return value
 
 
 def _load_python_symbol(spec: str, *, base_dir: Path) -> Any:
@@ -366,6 +394,21 @@ def run(
             help="Override max concurrent target evaluations.",
         ),
     ] = None,
+    tag: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--tag",
+            "-t",
+            help="Only run test cases matching any given tag (repeatable).",
+        ),
+    ] = None,
+    case_id: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--id",
+            help="Only run test cases matching any given case ID (repeatable).",
+        ),
+    ] = None,
     show_failures: Annotated[
         bool,
         typer.Option(
@@ -389,6 +432,12 @@ def run(
         typer.secho("Config root must be a YAML mapping.", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
 
+    try:
+        raw_cfg = _expand_env_vars(raw_cfg)
+    except typer.BadParameter as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
     base_dir = config.resolve().parent
     target_cfg = raw_cfg.get("target")
     if not isinstance(target_cfg, dict):
@@ -409,6 +458,20 @@ def run(
         typer.secho("No dataset path provided in config or --dataset.", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
     resolved_dataset = dataset if dataset is not None else _resolve_path(dataset_source, base_dir=base_dir)
+    try:
+        loaded_cases = load_dataset(resolved_dataset)
+    except DatasetLoadError as exc:
+        typer.secho(f"Failed to load dataset: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    selected_cases = filter_cases(loaded_cases, tags=tag, case_ids=case_id)
+    if not selected_cases:
+        typer.secho(
+            "No test cases matched the provided filters (--tag / --id).",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
 
     runner_cfg = raw_cfg.get("runner") or {}
     output_cfg = raw_cfg.get("output") or {}
@@ -419,7 +482,7 @@ def run(
 
     report = evaluate(
         target=target,
-        dataset=resolved_dataset,
+        dataset=selected_cases,
         evaluators=evaluators,
         concurrency=effective_concurrency,
         timeout_seconds=float(timeout_seconds) if timeout_seconds is not None else None,

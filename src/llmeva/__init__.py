@@ -41,7 +41,7 @@ from llmeva.reporters import (
     ReportComparison,
     compare_reports,
 )
-from llmeva.runner import EvalRunner, evaluate, evaluate_async
+from llmeva.runner import EvalRunner, evaluate, evaluate_async, filter_cases
 from llmeva.targets import (
     BaseTarget,
     CallableTarget,
@@ -102,5 +102,6 @@ __all__ = [
     "compare_reports",
     "evaluate",
     "evaluate_async",
+    "filter_cases",
     "load_dataset",
 ]
