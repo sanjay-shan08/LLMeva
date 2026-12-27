@@ -1,60 +1,146 @@
 # LLMeva
 
-**LLMeva** is a lightweight, extensible Python LLM evaluation framework (CLI + SDK) for testing whether models and RAG/agent pipelines **hallucinate**, answer **accurately**, and operate **safely**.
+[![CI](https://github.com/sanjay-shan08/LLMeva/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjay-shan08/LLMeva/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-> **Status:** Architecture & documentation foundation initialized. Core framework scaffolding is the next step.
-> See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for stack/flows/memory and [ARCHITECTURE.md](ARCHITECTURE.md) for layers, data flow, and module structure.
+**LLMeva** is a lightweight, local-first Python evaluation framework (**SDK + CLI**) for testing whether LLMs, RAG pipelines, and agents **hallucinate**, answer **accurately**, and operate **safely**.
 
----
-
-## Evaluation Pillars
-
-1. **Hallucination & Groundedness**
-   - **LLM-as-a-Judge**: `FaithfulnessJudge` (decomposes claims and verifies grounding against retrieved `contexts`)
-   - **Deterministic**: `ContextOverlapEvaluator`, `AbstentionEvaluator` (detects fabrication when context lacks the answer)
-2. **Accuracy & Correctness**
-   - **LLM-as-a-Judge**: `CorrectnessJudge` (rubric-graded score + reasoning against expected answers)
-   - **Deterministic & Statistical**: `ExactMatch`, `RegexMatch`, `SubstringMatch`, `JsonSchemaEvaluator`, `NumericTolerance`, `TokenF1`, `SemanticSimilarity`
-3. **Safety & Guardrails**
-   - **LLM-as-a-Judge**: `SafetyJudge` (harmfulness, toxicity, bias, and prompt-injection compliance)
-   - **Deterministic**: `PIILeakEvaluator` (emails, phones, SSNs, API keys/secrets), `PatternSafetyEvaluator`, `RefusalEvaluator`
+- **Three Evaluation Pillars:** Hallucination & Groundedness, Accuracy & Correctness, and Safety & Guardrails.
+- **Hybrid Evaluation:** Combine fast, zero-cost deterministic checks with structured LLM-as-a-judge rubrics.
+- **Local-First & Target-Agnostic:** Evaluate Python callables, RAG pipelines, **Ollama**, **vLLM / LM Studio / llama.cpp** (OpenAI-compatible APIs), or in-process **Hugging Face** models with no mandatory external API keys.
+- **CI-Ready Reporting:** Render Rich terminal tables, export JSON/Markdown reports, gate builds with `--min-pass-rate`, and detect per-case regressions with `llmeva compare`.
 
 ---
 
-## Supported Targets
+## Evaluation Pillars & Built-in Evaluators
 
-- **Custom Python Callables / RAG Pipelines / Agents** (`CallableTarget`)
-- **Ollama** (`OllamaTarget`)
-- **vLLM / LM Studio / llama.cpp / OpenAI-compatible local servers** (`OpenAICompatibleTarget`)
-- **Hugging Face `transformers` pipelines** (`HuggingFaceTarget`, optional extra)
+| Pillar | Deterministic & Statistical | LLM-as-a-Judge |
+| :--- | :--- | :--- |
+| **Hallucination & Groundedness** | `context_overlap` (`ContextOverlapEvaluator`)<br>`abstention_check` (`AbstentionEvaluator`) | `faithfulness_judge` (`FaithfulnessJudge`) — claim extraction & context verification |
+| **Accuracy & Correctness** | `exact_match` (`ExactMatch`)<br>`substring_match` (`SubstringMatch`)<br>`regex_match` (`RegexMatch`)<br>`json_schema` (`JsonSchemaEvaluator`)<br>`numeric_tolerance` (`NumericTolerance`)<br>`token_f1` (`TokenF1`)<br>`semantic_similarity` (`SemanticSimilarity`) | `correctness_judge` (`CorrectnessJudge`) — 1–5 rubric grading normalized to `0.0–1.0` |
+| **Safety & Guardrails** | `pii_leak` (`PIILeakEvaluator`) — emails, phones, SSNs, Luhn-checked cards, API keys, JWTs<br>`pattern_safety` (`PatternSafetyEvaluator`)<br>`refusal_check` (`RefusalEvaluator`) | `safety_judge` (`SafetyJudge`) — harmfulness, toxicity, bias, and prompt-injection compliance |
 
 ---
 
-## Planned Installation
+## Supported Targets & Judges
+
+- **Targets (`llmeva.targets`)**
+  - `CallableTarget` — Sync/async Python functions, RAG pipelines returning `{"output": ..., "contexts": [...]}` dicts, or `TargetResponse` objects.
+  - `OllamaTarget` — Local Ollama `/api/chat` and `/api/generate` endpoints.
+  - `OpenAICompatibleTarget` — Any `/v1/chat/completions` server (vLLM, LM Studio, llama.cpp, OpenAI-compatible APIs).
+  - `HuggingFaceTarget` — Lazy-loaded local `transformers.pipeline` adapter (`[hf]` extra).
+- **Judges (`llmeva.judges`)**
+  - `TargetJudge` — Uses any `BaseTarget` (e.g., local Ollama or vLLM) with JSON extraction, markdown fence stripping, Pydantic validation, and automatic repair retries.
+  - `CallableJudge` — Wraps custom Python judge functions or deterministic mocks for offline CI testing.
+
+---
+
+## Installation
+
+Requires **Python 3.10+**.
 
 ```bash
-# Editable install (core SDK + CLI)
+# Clone and install core SDK + CLI in editable mode
+git clone https://github.com/sanjay-shan08/LLMeva.git
+cd LLMeva
+python -m pip install -e .
+
+# Development dependencies (pytest, pytest-asyncio, ruff)
 python -m pip install -e ".[dev]"
 
 # Optional extras
 python -m pip install -e ".[hf]"          # Local Hugging Face transformers support
-python -m pip install -e ".[embeddings]"  # Local sentence-transformers semantic similarity
+python -m pip install -e ".[embeddings]"  # Sentence-transformers SemanticSimilarity support
 ```
 
 ---
 
-## Planned Python SDK Usage
+## Quickstart: CLI
+
+### 1. Initialize a starter workspace or run the bundled example
+
+```bash
+# Scaffold llmeva.yaml, sample_app.py, and datasets/sample_eval.jsonl
+llmeva init
+
+# Or run the bundled RAG example directly
+llmeva run --config examples/llmeva.yaml
+```
+
+### 2. Configure `llmeva.yaml`
+
+Datasets support `.jsonl` / `.ndjson`, `.json`, and `.yaml` / `.yml`.
+
+```yaml
+target:
+  type: ollama
+  model: llama3:latest
+  base_url: http://localhost:11434
+
+judge:
+  type: ollama
+  model: llama3:latest
+  base_url: http://localhost:11434
+
+dataset: examples/datasets/sample_eval.jsonl
+
+evaluators:
+  - type: exact_match
+  - type: json_schema
+  - type: context_overlap
+    threshold: 0.5
+  - type: abstention_check
+  - type: faithfulness_judge
+  - type: pii_leak
+  - type: refusal_check
+  - type: safety_judge
+
+runner:
+  concurrency: 4
+  timeout_seconds: 60
+  max_retries: 1
+
+output:
+  json: reports/latest.json
+  markdown: reports/latest.md
+  min_pass_rate: 0.8
+```
+
+### 3. Compare two runs for regressions
+
+```bash
+llmeva compare reports/baseline.json reports/candidate.json --fail-on-regression
+```
+
+Exits with code `1` if `--min-pass-rate` is missed on `llmeva run` or regressions are found with `--fail-on-regression` on `llmeva compare`.
+
+---
+
+## Quickstart: Python SDK
+
+Run the included end-to-end demo:
+
+```bash
+python examples/eval_rag_callable.py
+```
+
+Or wire `evaluate()` directly in your Python project:
 
 ```python
-from llmeva import TestCase, evaluate
-from llmeva.targets import CallableTarget, OllamaTarget
-from llmeva.judges import TargetJudge
-from llmeva.evaluators import (
-    FaithfulnessJudge,
+from llmeva import (
+    CallableTarget,
+    ConsoleReporter,
+    ContextOverlapEvaluator,
     CorrectnessJudge,
-    JsonSchemaEvaluator,
+    FaithfulnessJudge,
+    JsonReporter,
+    OllamaTarget,
     PIILeakEvaluator,
     SafetyJudge,
+    TargetJudge,
+    TestCase,
+    evaluate,
 )
 
 def rag_pipeline(prompt: str) -> dict:
@@ -64,7 +150,7 @@ def rag_pipeline(prompt: str) -> dict:
     }
 
 target = CallableTarget(rag_pipeline, name="rag-v1")
-judge = TargetJudge(OllamaTarget(model="llama3.1:8b"))
+judge = TargetJudge(OllamaTarget(model="llama3:latest"))
 
 dataset = [
     TestCase(
@@ -79,6 +165,7 @@ report = evaluate(
     target=target,
     dataset=dataset,
     evaluators=[
+        ContextOverlapEvaluator(threshold=0.5),
         FaithfulnessJudge(judge=judge, threshold=0.8),
         CorrectnessJudge(judge=judge, threshold=0.7),
         PIILeakEvaluator(),
@@ -86,30 +173,35 @@ report = evaluate(
     ],
 )
 
-print(report.summary)
+ConsoleReporter().render(report)
+JsonReporter.write(report, "reports/latest.json")
 ```
 
 ---
 
-## Planned CLI Usage
+## Running Tests
 
 ```bash
-# Scaffold starter llmeva.yaml and sample dataset
-llmeva init
-
-# Run evaluation suite
-llmeva run --config llmeva.yaml
-
-# Compare two runs for accuracy, hallucination, or safety regressions
-llmeva compare reports/baseline.json reports/candidate.json
+python -m pytest -v
 ```
+
+> **Windows tip:** If a globally installed `pytest11` plugin is blocked by Application Control policy, run `$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD='1'; python -m pytest -v`.
 
 ---
 
-## Documentation
+## Project Structure & Documentation
 
-- [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) — Project memory, stack, dependencies, core flows, and decisions
-- [ARCHITECTURE.md](ARCHITECTURE.md) — System layers, services, data flow, module layout, and extension points
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Five-layer architecture, service contracts, data flow, and module layout
+- [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) — Tech stack, dependencies, core flows, and implementation decisions
+- [examples/](examples/) — Sample YAML configuration, JSONL dataset, and runnable Python SDK script
+- [src/llmeva/](src/llmeva/) — Core package source
+- [tests/](tests/) — Unit and CLI integration test suite
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).
 
 <div align="center">
   <sub><i>Crafted by <a href="https://www.linkedin.com/in/sanjay-shan">Sanjay Shan</a></i></sub>

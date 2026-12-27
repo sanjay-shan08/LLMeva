@@ -7,7 +7,22 @@ name = "llmeva"
 version = "0.1.0"
 description = "Lightweight Python LLM evaluation framework for hallucination, accuracy, and safety."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Sanjay Shan" }]
 requires-python = ">=3.10"
+keywords = ["llm", "evaluation", "rag", "hallucination", "safety", "guardrails", "ollama"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "pydantic>=2.0",
     "httpx>=0.27",
@@ -16,6 +31,11 @@ dependencies = [
     "pyyaml>=6.0",
     "jsonschema>=4.20",
 ]
+
+[project.urls]
+Homepage = "https://github.com/sanjay-shan08/LLMeva"
+Repository = "https://github.com/sanjay-shan08/LLMeva"
+Issues = "https://github.com/sanjay-shan08/LLMeva/issues"
 
 [project.optional-dependencies]
 hf = [
@@ -29,7 +49,6 @@ embeddings = [
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
-    "respx>=0.21",
     "ruff>=0.4",
 ]
 

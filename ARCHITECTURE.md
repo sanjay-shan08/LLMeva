@@ -121,7 +121,7 @@ sequenceDiagram
         par Run Evaluators
             Runner->>Eval: evaluate(case, response)
             opt Judge-based Evaluator
-                Eval->>Judge: score_json(rubric_prompt)
+                Eval->>Judge: judge_json(rubric_prompt)
                 Judge-->>Eval: Verdict JSON
             end
             Eval-->>Runner: MetricResult
@@ -138,6 +138,10 @@ sequenceDiagram
 
 ```text
 LLMeva/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── LICENSE
 ├── PROJECT_CONTEXT.md
 ├── ARCHITECTURE.md
 ├── README.md

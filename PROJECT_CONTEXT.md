@@ -38,7 +38,7 @@
 | :--- | :--- | :--- |
 | `[hf]` | `transformers`, `torch`, `accelerate` | In-process local Hugging Face model execution (`HuggingFaceTarget`) |
 | `[embeddings]` | `sentence-transformers` | Local embedding cosine similarity evaluator |
-| `[dev]` | `pytest`, `pytest-asyncio`, `respx`, `ruff` | Automated unit/integration testing, HTTP mocking, and linting |
+| `[dev]` | `pytest`, `pytest-asyncio`, `ruff` | Automated unit/integration testing (`httpx.MockTransport`) and linting |
 
 ---
 
@@ -70,13 +70,18 @@
 
 - **No mandatory external API keys**: Both targets and judges can run 100% locally (Ollama, vLLM, Hugging Face) or via deterministic mocks in CI.
 - **Lazy imports for heavy dependencies**: `transformers` and `sentence-transformers` are imported inside adapter/evaluator initialization so base installs remain fast and lightweight.
-- **Standardized `TargetResponse`**: All targets normalize outputs into `{output, contexts, latency_ms, token_usage, metadata}` so RAG faithfulness evaluators can inspect `contexts` whether provided by the dataset or dynamically retrieved by a RAG callable.
+- **Standardized `TargetResponse`**: All targets normalize outputs into `{output, contexts, latency_ms, token_usage, raw, error}` so RAG faithfulness evaluators can inspect `contexts` whether provided by the dataset or dynamically retrieved by a RAG callable.
 - **Hybrid evaluation philosophy**: Fast deterministic checks catch structural/PII/exact issues immediately, while LLM-as-a-judge checks handle semantic correctness, nuanced faithfulness, and contextual safety.
 
 ---
 
 ## 5. Current Project Status
 
-- **Stage**: Initial documentation and architecture setup.
-- **Completed**: `PROJECT_CONTEXT.md`, `ARCHITECTURE.md`, `README.md`.
-- **Next**: Scaffold `pyproject.toml`, `src/llmeva/` package modules, `tests/` suite, and `examples/`.
+- **Stage**: Core framework (Phases 1–6) implemented, tested, and verified end-to-end.
+- **Completed**:
+  - Core Pydantic v2 schemas (`models.py`) and JSONL/JSON/YAML dataset loader (`datasets/loader.py`).
+  - Target adapters (`CallableTarget`, `OllamaTarget`, `OpenAICompatibleTarget`, `HuggingFaceTarget`) and judge adapters (`BaseJudge`, `TargetJudge`, `CallableJudge`).
+  - Deterministic and LLM-as-a-judge evaluators across Hallucination, Accuracy, and Safety.
+  - Concurrent `EvalRunner`, public `evaluate()` / `evaluate_async()` SDK, and Console/JSON/Markdown reporters + `compare_reports()`.
+  - Typer CLI (`llmeva init`, `llmeva run`, `llmeva compare`), starter `examples/`, unit/CLI test suite (`tests/`), MIT `LICENSE`, and GitHub Actions CI workflow.
+- **Next**: CLI/config hardening (`${ENV_VAR}` expansion, `--tag` filtering), interactive HTML/web reporting, and expanded multi-domain benchmark suites.
